@@ -10,11 +10,14 @@ name: Cemu Plus Android
 # - the workflow can also be started manually to publish a release for the selected branch
 on:
   push:
+    branches:
+      - main-zh
     tags:
       - "v*"
   pull_request:
     branches:
       - android-port
+      - main-zh
   workflow_dispatch:
     inputs:
       version:
@@ -105,7 +108,7 @@ jobs:
             exit 0
           fi
           mkdir upload
-          mv "$APK" "upload/Cemu-Plus-$VERSION.apk"
+          mv "$APK" "upload/Cemu-Plus-v$VERSION-zh.apk"
           echo "found=true" >> "$GITHUB_OUTPUT"
           echo "Reusing the APK of $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN"
 
@@ -164,14 +167,14 @@ jobs:
         if: steps.reuse.outputs.found != 'true'
         run: |
           mkdir upload
-          mv ./src/android/app/build/outputs/apk/release/*.apk "upload/Cemu-Plus-${{ steps.version.outputs.version }}.apk"
+          mv ./src/android/app/build/outputs/apk/release/*.apk "upload/Cemu-Plus-v${{ steps.version.outputs.version }}-zh.apk"
           ls -la upload
 
       - name: Upload artifact
         if: steps.reuse.outputs.found != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Cemu-Plus-${{ steps.version.outputs.version }}
+          name: Cemu-Plus-v${{ steps.version.outputs.version }}-zh
           path: upload/*.apk
 
       # the libraries in the APK are stripped, these keep the symbols needed to read the backtraces of crash reports
