@@ -36,7 +36,7 @@ fun getVersionName(): String {
     System.getenv("EMULATOR_VERSION_NAME")?.takeIf { it.isNotBlank() }?.let { return it }
     if (versionMajor != null && versionMinor != null)
         return "$versionMajor.$versionMinor"
-    return "0.5.1"
+    return "0.4.2"
 }
 
 val cemuDataFilesFolder = "../../../bin"
