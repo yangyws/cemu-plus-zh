@@ -23,6 +23,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
@@ -79,54 +83,110 @@ class CustomDriversViewModel : ViewModel() {
     ) {
         _isDriverInstallInProgress.value = true
         viewModelScope.launch(Dispatchers.IO) {
-            val tempDir =
-                Path(NativeActiveSettings.getUserDataPath()).resolve(Uuid.random().toString())
-
             try {
-                tempDir.createDirectories()
-
-                context.contentResolver.openInputStream(driverZipUri)?.use {
-                    unzip(it, tempDir)
-                }
-
-                val metadata =
-                    decodeJsonFromFile<DriverMetadata>(tempDir.resolve(META_FILE_NAME).toFile())
-                if (metadata == null
-                    || metadata.minApi > Build.VERSION.SDK_INT
-                    || metadata.schemaVersion != SUPPORTED_SCHEMA_VERSION
-                    || !tempDir.resolve(metadata.libraryName).exists()
-                ) {
-                    tempDir.deleteRecursively()
+                val stream = context.contentResolver.openInputStream(driverZipUri)
+                if (stream == null) {
                     onInstallFinished(DriverInstallStatus.ErrorInstalling)
                     return@launch
                 }
-
-                if (_installedDrivers.value.any { it.metadata == metadata }) {
-                    tempDir.deleteRecursively()
-                    onInstallFinished(DriverInstallStatus.AlreadyInstalled)
-                    return@launch
-                }
-
-                val customDriversDir = getCustomDriversDir()
-                customDriversDir.createDirectories()
-                val driverPath = tempDir.moveTo(customDriversDir.resolve(tempDir.fileName))
-
-                _installedDrivers.value = _installedDrivers.value.toMutableList().apply {
-                    val driver = Driver(
-                        metadata = metadata,
-                        path = driverPath.toString(),
-                    )
-                    add(driver)
-                    sortBy { it.metadata.name }
-                }
-
-                onInstallFinished(DriverInstallStatus.Installed)
-            } catch (exception: Exception) {
-                tempDir.deleteRecursively()
+                stream.use { installDriverFromStream(it, autoSelect = false, onInstallFinished) }
+            } catch (_: Exception) {
                 onInstallFinished(DriverInstallStatus.ErrorInstalling)
             } finally {
                 _isDriverInstallInProgress.value = false
             }
+        }
+    }
+
+    fun downloadLatestTurnipDriver(onInstallFinished: (DriverInstallStatus) -> Unit) {
+        _isDriverInstallInProgress.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val apiConn = (URL("https://api.github.com/repos/K11MCH1/AdrenoToolsDrivers/releases/latest").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15_000
+                    readTimeout = 20_000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "Cemu-Plus-zh")
+                }
+                val body = apiConn.inputStream.bufferedReader().use { it.readText() }
+                val assets = JSONObject(body).optJSONArray("assets")
+                var zipUrl: String? = null
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.getJSONObject(i)
+                        val name = asset.optString("name", "")
+                        if (name.endsWith(".zip", ignoreCase = true)) {
+                            zipUrl = asset.optString("browser_download_url", "")
+                            if (zipUrl.isNotEmpty()) break
+                        }
+                    }
+                }
+                if (zipUrl.isNullOrEmpty()) {
+                    onInstallFinished(DriverInstallStatus.ErrorInstalling)
+                    return@launch
+                }
+                val dlConn = (URL(zipUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15_000
+                    readTimeout = 60_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "Cemu-Plus-zh")
+                }
+                dlConn.inputStream.use { installDriverFromStream(it, autoSelect = true, onInstallFinished) }
+            } catch (_: Exception) {
+                onInstallFinished(DriverInstallStatus.ErrorInstalling)
+            } finally {
+                _isDriverInstallInProgress.value = false
+            }
+        }
+    }
+
+    private fun installDriverFromStream(
+        inputStream: InputStream,
+        autoSelect: Boolean,
+        onInstallFinished: (DriverInstallStatus) -> Unit,
+    ) {
+        val tempDir = Path(NativeActiveSettings.getUserDataPath()).resolve(Uuid.random().toString())
+        try {
+            tempDir.createDirectories()
+            unzip(inputStream, tempDir)
+
+            val metadata = decodeJsonFromFile<DriverMetadata>(tempDir.resolve(META_FILE_NAME).toFile())
+            if (metadata == null
+                || metadata.minApi > Build.VERSION.SDK_INT
+                || metadata.schemaVersion != SUPPORTED_SCHEMA_VERSION
+                || !tempDir.resolve(metadata.libraryName).exists()
+            ) {
+                tempDir.deleteRecursively()
+                onInstallFinished(DriverInstallStatus.ErrorInstalling)
+                return
+            }
+
+            if (_installedDrivers.value.any { it.metadata == metadata }) {
+                tempDir.deleteRecursively()
+                onInstallFinished(DriverInstallStatus.AlreadyInstalled)
+                return
+            }
+
+            val customDriversDir = getCustomDriversDir()
+            customDriversDir.createDirectories()
+            val driverPath = tempDir.moveTo(customDriversDir.resolve(tempDir.fileName))
+
+            val driver = Driver(metadata = metadata, path = driverPath.toString(), selected = autoSelect)
+            _installedDrivers.value = _installedDrivers.value.toMutableList().apply {
+                if (autoSelect) {
+                    replaceAll { it.copy(selected = false) }
+                }
+                add(driver)
+                sortBy { it.metadata.name }
+            }
+            if (autoSelect) {
+                NativeSettings.setCustomDriverPath(driver.path)
+                selectedDriverPath.value = driver.path
+            }
+            onInstallFinished(DriverInstallStatus.Installed)
+        } catch (_: Exception) {
+            tempDir.deleteRecursively()
+            onInstallFinished(DriverInstallStatus.ErrorInstalling)
         }
     }
 

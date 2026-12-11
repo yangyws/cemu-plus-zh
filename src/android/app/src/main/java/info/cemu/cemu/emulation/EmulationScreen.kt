@@ -10,18 +10,25 @@ import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
@@ -493,46 +500,110 @@ private fun EmulationSurfaces(
         onDispose { padPresentation.dismiss() }
     }
 
-    LinearLayout(currentGamePadPosition) { itemModifier ->
-        EmulationSurface(
-            modifier = itemModifier.onGloballyPositioned {
-                viewModel.setSurfaceLayout(true, it.boundsInRoot(), mainSurfaceDimensions)
-            },
-            holderCallback = viewModel.mainHolderCallback,
-            touchListener = mainTouchListener,
-            touchIsTv = isMainTargetingTV,
-            touchSurfaceWidth = mainTargetDimensions.width,
-            touchSurfaceHeight = mainTargetDimensions.height,
-            isPadWindow = false,
-            windowDimensions = mainSurfaceDimensions,
-            afterInit = { viewModel.initializeEmulation() },
-        )
+    val splitRatio by viewModel.singleScreenSplitRatio.collectAsState()
+    val showSingleScreenSplit = isPadVisibleEffective && !usePadPresentation
 
-        if (isPadVisibleEffective && !usePadPresentation) {
-            DisposableEffect(Unit) {
-                onDispose { viewModel.removeSurfaceLayout(false) }
-            }
+    Box(modifier = Modifier.fillMaxSize()) {
+        LinearLayout(currentGamePadPosition, if (showSingleScreenSplit) splitRatio else 0.5f) { itemModifier ->
             EmulationSurface(
                 modifier = itemModifier.onGloballyPositioned {
-                    viewModel.setSurfaceLayout(false, it.boundsInRoot(), padSurfaceDimensions)
+                    viewModel.setSurfaceLayout(true, it.boundsInRoot(), mainSurfaceDimensions)
                 },
-                holderCallback = viewModel.padHolderCallback,
-                touchListener = padTouchListener,
-                touchIsTv = isPadTargetingTV,
-                touchSurfaceWidth = padTargetDimensions.width,
-                touchSurfaceHeight = padTargetDimensions.height,
-                isPadWindow = true,
-                windowDimensions = padSurfaceDimensions,
+                holderCallback = viewModel.mainHolderCallback,
+                touchListener = mainTouchListener,
+                touchIsTv = isMainTargetingTV,
+                touchSurfaceWidth = mainTargetDimensions.width,
+                touchSurfaceHeight = mainTargetDimensions.height,
+                isPadWindow = false,
+                windowDimensions = mainSurfaceDimensions,
+                afterInit = { viewModel.initializeEmulation() },
+            )
+
+            if (showSingleScreenSplit) {
+                DisposableEffect(Unit) {
+                    onDispose { viewModel.removeSurfaceLayout(false) }
+                }
+                EmulationSurface(
+                    modifier = itemModifier.onGloballyPositioned {
+                        viewModel.setSurfaceLayout(false, it.boundsInRoot(), padSurfaceDimensions)
+                    },
+                    holderCallback = viewModel.padHolderCallback,
+                    touchListener = padTouchListener,
+                    touchIsTv = isPadTargetingTV,
+                    touchSurfaceWidth = padTargetDimensions.width,
+                    touchSurfaceHeight = padTargetDimensions.height,
+                    isPadWindow = true,
+                    windowDimensions = padSurfaceDimensions,
+                )
+            }
+        }
+
+        if (showSingleScreenSplit) {
+            SplitDividerHandle(
+                gamePadPosition = currentGamePadPosition,
+                splitRatio = splitRatio,
+                onSplitRatioChange = viewModel::setSingleScreenSplitRatio,
             )
         }
     }
 }
 
-// the TV and GamePad surfaces side by side or stacked, each getting the same share of the screen. The children are
-// only placed in a different order, so moving the GamePad doesn't recreate the surfaces
+@Composable
+private fun SplitDividerHandle(
+    gamePadPosition: GamePadPosition,
+    splitRatio: Float,
+    onSplitRatioChange: (Float) -> Unit,
+) {
+    val vertical = gamePadPosition.isVertical()
+    val padFirst = !gamePadPosition.appearsAfterTV()
+    val firstFraction = if (padFirst) 1f - splitRatio else splitRatio
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val totalPx = if (vertical) constraints.maxHeight.toFloat() else constraints.maxWidth.toFloat()
+        if (totalPx <= 0f) return@BoxWithConstraints
+        val density = LocalDensity.current
+        val handleThickness = 14.dp
+        val halfPx = with(density) { (handleThickness / 2).toPx() }
+        val dividerCenterPx = (totalPx * firstFraction).coerceIn(halfPx, totalPx - halfPx)
+        val offsetDp = with(density) { (dividerCenterPx - halfPx).toDp() }
+        Box(
+            modifier = (if (vertical) {
+                Modifier
+                    .offset(y = offsetDp)
+                    .fillMaxWidth()
+                    .height(handleThickness)
+            } else {
+                Modifier
+                    .offset(x = offsetDp)
+                    .fillMaxHeight()
+                    .width(handleThickness)
+            })
+                .pointerInput(vertical, padFirst, totalPx) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        val delta = (if (vertical) dragAmount.y else dragAmount.x) / totalPx
+                        val nextFirst = (firstFraction + delta).coerceIn(0.2f, 0.8f)
+                        onSplitRatioChange(if (padFirst) 1f - nextFirst else nextFirst)
+                    }
+                }
+                .combinedClickable(onClick = {}, onDoubleClick = { onSplitRatioChange(0.5f) }),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = (if (vertical) {
+                    Modifier.fillMaxWidth(0.2f).height(3.dp)
+                } else {
+                    Modifier.fillMaxHeight(0.2f).width(3.dp)
+                }).background(Color.White.copy(alpha = 0.45f))
+            )
+        }
+    }
+}
+
+// the TV and GamePad surfaces side by side or stacked, adjustable with splitRatio on single-screen mode
 @Composable
 private fun LinearLayout(
     gamePadPosition: GamePadPosition,
+    splitRatio: Float = 0.5f,
     content: @Composable (itemModifier: Modifier) -> Unit,
 ) {
     val vertical = gamePadPosition.isVertical()
@@ -542,13 +613,42 @@ private fun LinearLayout(
         content = { content(Modifier) },
     ) { measurables, constraints ->
         val count = measurables.size.coerceAtLeast(1)
-        val itemWidth = if (vertical) constraints.maxWidth else constraints.maxWidth / count
-        val itemHeight = if (vertical) constraints.maxHeight / count else constraints.maxHeight
-        val placeables = measurables.map { it.measure(Constraints.fixed(itemWidth, itemHeight)) }
+        val ratio = splitRatio.coerceIn(0.2f, 0.8f)
+        val placeables = if (count == 1) {
+            listOf(measurables[0].measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight)))
+        } else {
+            val tvW = if (vertical) constraints.maxWidth else (constraints.maxWidth * ratio).roundToInt().coerceIn(1, constraints.maxWidth - 1)
+            val tvH = if (vertical) (constraints.maxHeight * ratio).roundToInt().coerceIn(1, constraints.maxHeight - 1) else constraints.maxHeight
+            val padW = if (vertical) constraints.maxWidth else (constraints.maxWidth - tvW).coerceAtLeast(1)
+            val padH = if (vertical) (constraints.maxHeight - tvH).coerceAtLeast(1) else constraints.maxHeight
+            listOf(
+                measurables[0].measure(Constraints.fixed(tvW, tvH)),
+                measurables[1].measure(Constraints.fixed(padW, padH)),
+            )
+        }
         layout(constraints.maxWidth, constraints.maxHeight) {
-            placeables.forEachIndexed { index, placeable ->
-                val slot = if (padFirst && placeables.size > 1) placeables.size - 1 - index else index
-                if (vertical) placeable.place(0, slot * itemHeight) else placeable.place(slot * itemWidth, 0)
+            if (placeables.size == 1) {
+                placeables[0].place(0, 0)
+            } else {
+                val tv = placeables[0]
+                val pad = placeables[1]
+                if (vertical) {
+                    if (padFirst) {
+                        pad.place(0, 0)
+                        tv.place(0, pad.height)
+                    } else {
+                        tv.place(0, 0)
+                        pad.place(0, tv.height)
+                    }
+                } else {
+                    if (padFirst) {
+                        pad.place(0, 0)
+                        tv.place(pad.width, 0)
+                    } else {
+                        tv.place(0, 0)
+                        pad.place(tv.width, 0)
+                    }
+                }
             }
         }
     }

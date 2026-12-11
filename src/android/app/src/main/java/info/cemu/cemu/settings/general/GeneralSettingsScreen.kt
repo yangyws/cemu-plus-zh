@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import info.cemu.cemu.common.android.display.SecondScreenInfo
 import info.cemu.cemu.common.android.display.rememberSecondScreen
 import info.cemu.cemu.common.settings.GamePadPosition
+import info.cemu.cemu.common.settings.PowerMode
 import info.cemu.cemu.common.ui.components.Button
 import info.cemu.cemu.common.ui.components.ScreenContent
 import info.cemu.cemu.common.ui.components.SingleSelection
@@ -85,7 +86,21 @@ fun GeneralSettingsScreen(
             choiceToString = { gamePadPositionToString(it) },
             choices = GamePadPosition.entries,
         )
+
+        SingleSelection(
+            label = tr("Power mode"),
+            choice = emulationSettings.powerMode,
+            onChoiceChanged = viewModel::setPowerMode,
+            choiceToString = { powerModeToString(it) },
+            choices = PowerMode.entries,
+        )
     }
+}
+
+private fun powerModeToString(mode: PowerMode) = when (mode) {
+    PowerMode.BALANCED -> tr("Balanced")
+    PowerMode.HIGH_PERFORMANCE -> tr("High performance")
+    PowerMode.POWER_SAVER -> tr("Power saver")
 }
 
 private fun secondScreenDescription(secondScreen: SecondScreenInfo?) = if (secondScreen != null) {

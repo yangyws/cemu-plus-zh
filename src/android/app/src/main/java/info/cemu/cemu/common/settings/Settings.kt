@@ -11,12 +11,20 @@ import kotlinx.serialization.json.Json
 import java.io.InputStream
 import java.io.OutputStream
 
+enum class PowerMode {
+    BALANCED,
+    HIGH_PERFORMANCE,
+    POWER_SAVER,
+}
+
 @Serializable
 data class EmulationSettings(
     val gamePadPosition: GamePadPosition = GamePadPosition.RIGHT,
     val isPadVisible: Boolean = false,
     val isPadOnExternalDisplay: Boolean = false,
     val isExternalScreenRotatedLeft: Boolean = false,
+    val powerMode: PowerMode = PowerMode.BALANCED,
+    val singleScreenSplitRatio: Float = 0.5f,
     // the TV image on the second screen and the GamePad on this one, for second screens that are detected the other
     // way around, like the Dual Screen add-on of the Retroid Pocket Mini
     val areScreensSwapped: Boolean = false,

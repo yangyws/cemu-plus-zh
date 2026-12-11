@@ -9,6 +9,7 @@ import info.cemu.cemu.common.settings.AppSettingsStore
 import info.cemu.cemu.common.settings.EmulationSettings
 import info.cemu.cemu.common.settings.GamePadPosition
 import info.cemu.cemu.common.settings.GuiSettings
+import info.cemu.cemu.common.settings.PowerMode
 import info.cemu.cemu.common.ui.localization.getAvailableLanguages
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -67,6 +68,18 @@ class GeneralSettingsViewModel(
                 it.copy(
                     emulationSettings = it.emulationSettings.copy(
                         gamePadPosition = gamePadPosition
+                    )
+                )
+            }
+        }
+    }
+
+    fun setPowerMode(powerMode: PowerMode) {
+        viewModelScope.launch {
+            dataStore.updateData {
+                it.copy(
+                    emulationSettings = it.emulationSettings.copy(
+                        powerMode = powerMode
                     )
                 )
             }

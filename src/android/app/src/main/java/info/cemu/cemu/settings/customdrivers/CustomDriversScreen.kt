@@ -56,22 +56,24 @@ fun CustomDriversScreen(
     val isDriverInstallInProgress by customDriversViewModel.isDriverInstallInProgress.collectAsState()
     val context = LocalContext.current
 
+    fun showInstallResult(installStatus: DriverInstallStatus) {
+        val message = when (installStatus) {
+            DriverInstallStatus.AlreadyInstalled -> tr("Driver already installed")
+            DriverInstallStatus.ErrorInstalling -> tr("Failed to install driver")
+            DriverInstallStatus.Installed -> tr("Driver installed successfully")
+        }
+
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
     val customDriversInstallLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@rememberLauncherForActivityResult
 
-            customDriversViewModel.installDriver(context, uri) { installStatus ->
-                val message = when (installStatus) {
-                    DriverInstallStatus.AlreadyInstalled -> tr("Driver already installed")
-                    DriverInstallStatus.ErrorInstalling -> tr("Failed to install driver")
-                    DriverInstallStatus.Installed -> tr("Driver installed successfully")
-                }
-
-                coroutineScope.launch {
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    snackbarHostState.showSnackbar(message)
-                }
-            }
+            customDriversViewModel.installDriver(context, uri, ::showInstallResult)
         }
 
     ScreenContentLazy(
@@ -87,6 +89,13 @@ fun CustomDriversScreen(
             }
         },
     ) {
+        item {
+            info.cemu.cemu.common.ui.components.Button(
+                label = tr("Download latest Turnip driver"),
+                description = tr("Fetches and activates the latest Mesa Turnip Adreno driver from GitHub"),
+                onClick = { customDriversViewModel.downloadLatestTurnipDriver(::showInstallResult) },
+            )
+        }
         item {
             SystemDriverListItem(
                 selected = isSystemDriverSelected,

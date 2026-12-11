@@ -154,6 +154,19 @@ class EmulationActivity : AppCompatActivity() {
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    AppSettingsStore.dataStore.data
+                        .map { it.emulationSettings.powerMode }
+                        .distinctUntilChanged()
+                        .collect { mode ->
+                            window.setSustainedPerformanceMode(mode == info.cemu.cemu.common.settings.PowerMode.POWER_SAVER)
+                        }
+                }
+            }
+        }
+
         setFullscreen()
 
         val gamePath = getGamePath()

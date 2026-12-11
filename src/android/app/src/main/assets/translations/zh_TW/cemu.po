@@ -4320,3 +4320,21 @@ msgstr "◀ ▶ 切換   Ⓐ 完成   Ⓑ 取消"
 
 msgid "◀ ▶ change   Ⓐ done   Ⓑ 取消"
 msgstr "◀ ▶ 切換   Ⓐ 完成   Ⓑ 取消"
+
+msgid "Power mode"
+msgstr "電源模式"
+
+msgid "Balanced"
+msgstr "平衡"
+
+msgid "High performance"
+msgstr "高效能"
+
+msgid "Power saver"
+msgstr "節電模式"
+
+msgid "Download latest Turnip driver"
+msgstr "下載最新 Turnip 驅動程式"
+
+msgid "Fetches and activates the latest Mesa Turnip Adreno driver from GitHub"
+msgstr "從 GitHub 下載並自動套用最新的 Mesa Turnip Adreno 驅動程式"

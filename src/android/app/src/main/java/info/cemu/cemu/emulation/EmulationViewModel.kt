@@ -106,6 +106,9 @@ class EmulationViewModel(
     private val _padSurfaceDimensions = MutableStateFlow(SurfaceDimensions())
     val padSurfaceDimensions = _padSurfaceDimensions.asStateFlow()
 
+    private val _singleScreenSplitRatio = MutableStateFlow(0.5f)
+    val singleScreenSplitRatio = _singleScreenSplitRatio.asStateFlow()
+
     val isInputOverlayVisible =
         sideMenuState.map { it.isInputOverlayVisible }
             .stateIn(
@@ -131,6 +134,7 @@ class EmulationViewModel(
             dataStore.data.map { it.emulationSettings }
                 .distinctUntilChanged()
                 .collect { emulationSettings ->
+                    _singleScreenSplitRatio.value = emulationSettings.singleScreenSplitRatio.coerceIn(0.2f, 0.8f)
                     _sideMenuState.update {
                         it.copy(
                             isPadVisible = emulationSettings.isPadVisible,
@@ -172,6 +176,16 @@ class EmulationViewModel(
                     it.inputOverlaySettings.copy(inputOverlayRectMap = emptyMap())
 
                 it.copy(inputOverlaySettings = overlaySettings)
+            }
+        }
+    }
+
+    fun setSingleScreenSplitRatio(ratio: Float) {
+        val clamped = ratio.coerceIn(0.2f, 0.8f)
+        _singleScreenSplitRatio.value = clamped
+        viewModelScope.launch {
+            dataStore.updateData {
+                it.copy(emulationSettings = it.emulationSettings.copy(singleScreenSplitRatio = clamped))
             }
         }
     }
